@@ -12,6 +12,8 @@ issues: https://github.com/alexmurray/scancode-toolkit-snap/issues
 
 grade: stable
 confinement: strict
+architectures:
+  - amd64
 
 apps:
   scancode:
