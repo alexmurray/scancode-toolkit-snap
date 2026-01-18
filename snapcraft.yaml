@@ -1,6 +1,6 @@
 name: scancode-toolkit
 base: core24
-version: v32.3.3
+version: v32.5.0
 summary: ScanCode toolkit
 description: |
   ScanCode detects licenses, copyrights, dependencies by "scanning code" ... to
