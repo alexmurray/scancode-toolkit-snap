@@ -1,0 +1,23 @@
+summary: Export the bundled LicenseDB and check its MIT entry
+
+execute: |
+  workdir=$(mktemp -d "/var/snap/$SNAP/common/license-data.XXXXXX")
+  trap 'rm -rf "$workdir"' EXIT
+  snap run "$SNAP.license-data" --path "$workdir/licenses"
+
+  python3 - "$workdir/licenses" <<'PY'
+  import json
+  from pathlib import Path
+  import sys
+
+  output = Path(sys.argv[1])
+  index = json.loads((output / "index.json").read_text())
+  mit = next(entry for entry in index if entry["license_key"] == "mit")
+  assert mit["spdx_license_key"] == "MIT", mit
+
+  details = json.loads((output / mit["json"]).read_text())
+  assert details["key"] == "mit" and details["spdx_license_key"] == "MIT", details
+  assert "Permission is hereby granted" in details["text"], details
+  for name in ("index.html", "index.yml", mit["yaml"], mit["html"], mit["license"]):
+      assert (output / name).stat().st_size > 0, name
+  PY

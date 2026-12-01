@@ -1,0 +1,57 @@
+summary: Scan licenses, copyright, file information, contact clues and npm dependencies
+
+execute: |
+  workdir=$(mktemp -d "/var/snap/$SNAP/common/scan.XXXXXX")
+  trap 'rm -rf "$workdir"' EXIT
+  mkdir "$workdir/input"
+  cp fixtures/LICENSE fixtures/copyright_acme_c-c.c fixtures/package.json "$workdir/input/"
+  cp fixtures/LICENSE "$workdir/input/ignored.txt"
+  printf '%s\n' 'Contact: npm@dan.gl' 'Website: https://aboutcode.org/' \
+    > "$workdir/input/contact.txt"
+
+  snap run "$SNAP.scancode" --version
+  snap run "$SNAP.scancode" --license --copyright --package --info --email --url \
+    --strip-root --ignore '*/ignored.txt' --processes 2 \
+    --json-pp "$workdir/scan.json" --html "$workdir/scan.html" \
+    --cyclonedx "$workdir/bom.json" --spdx-tv "$workdir/scan.spdx" "$workdir/input"
+
+  python3 - "$workdir" <<'PY'
+  import hashlib
+  import json
+  from pathlib import Path
+  import sys
+
+  workdir = Path(sys.argv[1])
+  report = json.loads((workdir / "scan.json").read_text())
+  for header in report["headers"]:
+      assert not header["errors"], header["errors"]
+  files = {entry["path"]: entry for entry in report["files"] if entry["type"] == "file"}
+  assert set(files) == {"LICENSE", "copyright_acme_c-c.c", "package.json", "contact.txt"}, files.keys()
+  for entry in files.values():
+      assert not entry["scan_errors"], entry
+
+  license_file = files["LICENSE"]
+  assert license_file["detected_license_expression_spdx"] == "MIT", license_file
+  license_content = (workdir / "input/LICENSE").read_bytes()
+  assert license_file["size"] == len(license_content), license_file
+  assert license_file["sha1"] == hashlib.sha1(license_content).hexdigest(), license_file
+
+  copyright_file = files["copyright_acme_c-c.c"]
+  assert any("ACME" in item["holder"] for item in copyright_file["holders"]), copyright_file
+  assert any("2000" in item["copyright"] for item in copyright_file["copyrights"]), copyright_file
+  contact = files["contact.txt"]
+  assert "npm@dan.gl" in {item["email"] for item in contact["emails"]}, contact
+  assert "https://aboutcode.org/" in {item["url"] for item in contact["urls"]}, contact
+
+  package_purl = "pkg:npm/angular-compare-validator@0.1.1"
+  assert package_purl in {package["purl"] for package in report["packages"]}, report["packages"]
+  assert "pkg:npm/rxjs" in {dependency["purl"] for dependency in report["dependencies"]}, report["dependencies"]
+
+  bom = json.loads((workdir / "bom.json").read_text())
+  assert bom["bomFormat"] == "CycloneDX", bom
+  assert package_purl in {component.get("purl") for component in bom["components"]}, bom
+  spdx = (workdir / "scan.spdx").read_text()
+  assert "SPDXVersion: SPDX-" in spdx and "LicenseInfoInFile: MIT" in spdx, spdx
+  html = (workdir / "scan.html").read_text()
+  assert "<html" in html.lower() and "copyright_acme_c-c.c" in html, html
+  PY

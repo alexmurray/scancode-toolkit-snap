@@ -1,0 +1,35 @@
+summary: Extract ZIP and gzip-compressed tar archives and scan the extracted files
+
+execute: |
+  workdir=$(mktemp -d "/var/snap/$SNAP/common/extract.XXXXXX")
+  trap 'rm -rf "$workdir"' EXIT
+  mkdir "$workdir/archives"
+  cp "$SPREAD_PATH/tests/scan/fixtures/copyright_acme_c-c.c" "$workdir/expected.c"
+  tar -czf "$workdir/archives/source.tar.gz" -C "$workdir" expected.c
+  python3 - "$workdir" <<'PY'
+  from pathlib import Path
+  import sys
+  from zipfile import ZipFile
+
+  workdir = Path(sys.argv[1])
+  with ZipFile(workdir / "archives/source.zip", "w") as archive:
+      archive.write(workdir / "expected.c", "src/expected.c")
+  PY
+
+  snap run "$SNAP.extractcode" "$workdir/archives"
+  cmp "$workdir/expected.c" "$workdir/archives/source.tar.gz-extract/expected.c"
+  cmp "$workdir/expected.c" "$workdir/archives/source.zip-extract/src/expected.c"
+
+  snap run "$SNAP.scancode" --copyright --only-findings --strip-root \
+    --json "$workdir/extracted.json" "$workdir/archives/source.zip-extract"
+  python3 - "$workdir/extracted.json" <<'PY'
+  import json
+  from pathlib import Path
+  import sys
+
+  report = json.loads(Path(sys.argv[1]).read_text())
+  files = [entry for entry in report["files"] if entry["type"] == "file"]
+  assert [entry["path"] for entry in files] == ["src/expected.c"], files
+  assert not files[0]["scan_errors"], files[0]
+  assert any("ACME" in item["holder"] for item in files[0]["holders"]), files[0]
+  PY
