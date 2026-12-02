@@ -1,0 +1,8 @@
+--- a/packagedcode/msi.py
++++ b/packagedcode/msi.py
+@@ -199,4 +199,4 @@
+
+     @classmethod
+     def parse(cls, location, package_only=False):
+-        yield msi_parse(location, package_only)
++        yield msi_parse(location, package_only=package_only)

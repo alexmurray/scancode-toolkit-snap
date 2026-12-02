@@ -1,0 +1,20 @@
+summary: Generate the package parser reference and train a gibberish detection model
+
+execute: |
+  workdir=$(mktemp -d "/var/snap/$SNAP/common/maintenance.XXXXXX")
+  trap 'rm -rf "$workdir"' EXIT
+
+  touch "$workdir/packages.rst"
+  snap run "$SNAP.regen-package-docs" --path "$workdir/packages.rst"
+  grep -Fq 'msi_installer' "$workdir/packages.rst"
+  grep -Fq 'rust_binary' "$workdir/packages.rst"
+
+  for _ in $(seq 100); do
+    printf '%s\n' 'hello world hello world'
+  done > "$workdir/corpus.txt"
+  echo 'hello world' > "$workdir/good.txt"
+  echo 'zxqvkk' > "$workdir/bad.txt"
+  export SCANCODE_GIBBERISH_MODEL="$workdir/model.pki"
+  snap run "$SNAP.train-gibberish-model" --big "$workdir/corpus.txt" \
+    --good "$workdir/good.txt" --bad "$workdir/bad.txt"
+  test -s "$SCANCODE_GIBBERISH_MODEL"

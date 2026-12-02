@@ -1,0 +1,17 @@
+--only-binary=:all:
+
+# Bump these three together and update the snap version.
+scancode-toolkit==33.0.0
+licensedcode-index==33.0.0
+licensedcode-data==33.0.0
+
+# These projects provide commands and optional scanners exposed by the snap.
+container-inspector==33.0.0
+extractcode==31.0.0
+go-inspector==0.5.0
+regipy==6.2.0
+rpm-inspector-rpm==4.16.1.3.210404
+rust-inspector==0.2.2
+
+# LicenseDB v33 imports distutils on Python 3.12.
+setuptools==80.9.0

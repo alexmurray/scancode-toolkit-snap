@@ -1,0 +1,64 @@
+summary: Inspect a Dockerfile and a saved image, then merge its layers
+
+execute: |
+  workdir=$(mktemp -d "/var/snap/$SNAP/common/container.XXXXXX")
+  trap 'rm -rf "$workdir"' EXIT
+  export TMPDIR="$workdir/tmp"
+  mkdir "$workdir/dockerfiles" "$workdir/image" "$workdir/rootfs" "$TMPDIR"
+  printf '%s\n' 'FROM alpine:3.20' 'WORKDIR /app' > "$workdir/dockerfiles/Dockerfile"
+
+  python3 - "$workdir/image" <<'PY'
+  import hashlib
+  import io
+  import json
+  from pathlib import Path
+  import sys
+  import tarfile
+
+  image = Path(sys.argv[1])
+  layer_ids = []
+  layers = []
+  for number, files in enumerate((
+      {"app/message.txt": b"old\n", "app/removed.txt": b"remove me\n"},
+      {"app/message.txt": b"new\n", "app/.wh.removed.txt": b""},
+  )):
+      layer = f"layer-{number}.tar"
+      with tarfile.open(image / layer, "w") as archive:
+          for path, content in files.items():
+              entry = tarfile.TarInfo(path)
+              entry.size = len(content)
+              archive.addfile(entry, io.BytesIO(content))
+      layers.append(layer)
+      layer_ids.append("sha256:" + hashlib.sha256((image / layer).read_bytes()).hexdigest())
+
+  config = json.dumps({
+      "os": "linux", "architecture": "amd64",
+      "rootfs": {"type": "layers", "diff_ids": layer_ids},
+  }).encode()
+  config_name = hashlib.sha256(config).hexdigest() + ".json"
+  (image / config_name).write_bytes(config)
+  (image / "manifest.json").write_text(json.dumps([
+      {"Config": config_name, "RepoTags": ["spread/example:1.0"], "Layers": layers},
+  ]))
+  PY
+
+  tar -cf "$workdir/image.tar" -C "$workdir/image" .
+  snap run "$SNAP.container-inspector-dockerfile" "$workdir/dockerfiles" --json > "$workdir/dockerfiles.json"
+  snap run "$SNAP.container-inspector" "$workdir/image" > "$workdir/images.json"
+  snap run "$SNAP.container-inspector-squash" "$workdir/image.tar" "$workdir/rootfs"
+
+  python3 - "$workdir" <<'PY'
+  import json
+  from pathlib import Path
+  import sys
+
+  workdir = Path(sys.argv[1])
+  dockerfiles = json.loads((workdir / "dockerfiles.json").read_text())
+  assert len(dockerfiles) == 1, dockerfiles
+  assert "alpine:3.20" in json.dumps(dockerfiles[0]), dockerfiles
+  images = json.loads((workdir / "images.json").read_text())
+  assert len(images) == 1 and len(images[0]["layers"]) == 2, images
+  assert "spread/example:1.0" in json.dumps(images[0]), images
+  assert (workdir / "rootfs/app/message.txt").read_text() == "new\n"
+  assert not (workdir / "rootfs/app/removed.txt").exists()
+  PY

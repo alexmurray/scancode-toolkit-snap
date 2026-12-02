@@ -1,0 +1,119 @@
+name: scancode-toolkit
+base: core24
+version: v33.0.0
+summary: ScanCode toolkit
+description: |
+  ScanCode detects licenses, copyrights, dependencies by "scanning code" ... to
+  discover and inventory open source and third-party packages used in your code.
+license: Apache-2.0
+
+source-code: https://github.com/alexmurray/scancode-toolkit-snap.git
+issues: https://github.com/alexmurray/scancode-toolkit-snap/issues
+
+grade: stable
+confinement: strict
+platforms:
+  amd64:
+
+apps:
+  scancode:
+    command: bin/snapcraft-preload $SNAP/bin/scancode-launch scancode
+    environment:
+      LC_ALL: C
+    plugs:
+      - home
+  extractcode:
+    command: bin/snapcraft-preload $SNAP/bin/scancode-launch extractcode
+    environment:
+      LC_ALL: C
+    plugs:
+      - home
+  license-data:
+    command: bin/snapcraft-preload $SNAP/bin/scancode-launch scancode-license-data
+    environment:
+      LC_ALL: C
+    plugs:
+      - home
+  reindex-licenses:
+    command: bin/snapcraft-preload $SNAP/bin/scancode-launch scancode-reindex-licenses
+    environment:
+      LC_ALL: C
+    plugs:
+      - home
+  reindex-package-patterns:
+    command: bin/snapcraft-preload $SNAP/bin/scancode-launch scancode-reindex-package-patterns
+    environment:
+      LC_ALL: C
+    plugs:
+      - home
+  container-inspector:
+    command: bin/snapcraft-preload $SNAP/bin/scancode-launch container_inspector
+    environment:
+      LC_ALL: C
+    plugs:
+      - home
+  container-inspector-dockerfile:
+    command: bin/snapcraft-preload $SNAP/bin/scancode-launch container_inspector_dockerfile
+    environment:
+      LC_ALL: C
+    plugs:
+      - home
+  container-inspector-squash:
+    command: bin/snapcraft-preload $SNAP/bin/scancode-launch container_inspector_squash
+    environment:
+      LC_ALL: C
+    plugs:
+      - home
+  train-gibberish-model:
+    command: bin/snapcraft-preload $SNAP/bin/scancode-launch scancode-train-gibberish-model
+    environment:
+      LC_ALL: C
+    plugs:
+      - home
+  regen-package-docs:
+    command: bin/snapcraft-preload $SNAP/bin/scancode-launch regen-package-docs
+    environment:
+      LC_ALL: C
+    plugs:
+      - home
+
+parts:
+  scancode-toolkit:
+    plugin: python
+    source: snap/local
+    python-requirements:
+      - requirements.txt
+    # Keep the plugin's default upgrades out of the locked installation.
+    python-packages: []
+    build-packages:
+      - patch
+    stage-packages:
+      - libgomp1
+      - libxml2
+      - libxslt1.1
+      - msitools
+    override-build: |
+      craftctl default
+      "$CRAFT_PART_INSTALL/bin/python3" - "${CRAFT_PROJECT_VERSION#v}" <<'PY'
+      from importlib.metadata import version
+      import sys
+
+      expected = sys.argv[1]
+      for package in ("scancode-toolkit", "licensedcode-index", "licensedcode-data"):
+          installed = version(package)
+          if installed != expected:
+              sys.exit(f"{package} is {installed}, but the snap version requires {expected}")
+      PY
+      site_packages="$CRAFT_PART_INSTALL/lib/python3.12/site-packages"
+      patch --directory "$site_packages" -p1 < "$CRAFT_PROJECT_DIR/patches/msi.patch"
+      patch --directory "$site_packages" -p1 < "$CRAFT_PROJECT_DIR/patches/gibberish.patch"
+      install -Dm755 "$CRAFT_PART_SRC/scancode-launch" "$CRAFT_PART_INSTALL/bin/scancode-launch"
+
+  snapcraft-preload:
+    source: https://github.com/sergiusens/snapcraft-preload.git
+    plugin: cmake
+    cmake-parameters:
+      - -DCMAKE_INSTALL_PREFIX=/
+    build-packages:
+      - gcc-multilib
+      - g++-multilib

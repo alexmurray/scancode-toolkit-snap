@@ -1,0 +1,34 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "enabledManagers": ["pip-compile", "custom.regex"],
+  "constraints": {
+    "python": "==3.12.*"
+  },
+  "pip-compile": {
+    "managerFilePatterns": ["/^snap\\/local\\/requirements\\.txt$/"],
+    "lockFileMaintenance": {
+      "enabled": true,
+      "schedule": ["before 6am on monday"]
+    }
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^snap\\/snapcraft\\.yaml$/"],
+      "matchStrings": ["(?:^|\\r?\\n)version: v(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)(?:\\r?\\n|$)"],
+      "depNameTemplate": "scancode-toolkit",
+      "datasourceTemplate": "pypi"
+    }
+  ],
+  "automerge": false,
+  "prBodyNotes": ["Before merging, build this revision with `snapcraft pack` and run `spread :local` against the resulting snap."],
+  "packageRules": [
+    {
+      "matchDatasources": ["pypi"],
+      "matchPackageNames": ["scancode-toolkit", "licensedcode-index", "licensedcode-data"],
+      "groupName": "ScanCode release",
+      "groupSlug": "scancode-release"
+    }
+  ]
+}

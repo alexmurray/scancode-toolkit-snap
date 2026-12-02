@@ -1,0 +1,48 @@
+--- a/textcode/gibberish.py
++++ b/textcode/gibberish.py
+@@ -10,11 +10,14 @@
+ #
+
+ import math
++import os
+ import pickle
++import tempfile
+ from pathlib import Path
+
+ data_dir = Path(__file__).parent / 'data' / 'gibberish'
+-model_path = data_dir / 'gib_model.pki'
++bundled_model_path = data_dir / 'gib_model.pki'
++model_path = Path(os.environ.get('SCANCODE_GIBBERISH_MODEL', bundled_model_path))
+ big_file_path = data_dir / 'big.txt'
+ good_file_path = data_dir / 'good.txt'
+ bad_file_path = data_dir / 'bad.txt'
+@@ -26,16 +29,24 @@
+ class Gibberish(object):
+     def __init__(self):
+         if model_path.exists():
+-            self.load_persisted_model()
++            self.load_persisted_model(model_path)
++        elif bundled_model_path.exists():
++            self.load_persisted_model(bundled_model_path)
+         else:
+             self.train()
+
+     def persist_model(self):
+-        with open(model_path, mode='wb') as f:
+-            pickle.dump(vars(self), f)
++        with tempfile.NamedTemporaryFile(dir=model_path.parent, delete=False) as model:
++            temporary_path = Path(model.name)
++            try:
++                pickle.dump(vars(self), model)
++                model.close()
++                temporary_path.replace(model_path)
++            finally:
++                temporary_path.unlink(missing_ok=True)
+
+-    def load_persisted_model(self):
+-        with open(model_path, mode='rb') as f:
++    def load_persisted_model(self, path=model_path):
++        with open(path, mode='rb') as f:
+             persisted_model = pickle.load(f)
+             for key, value in persisted_model.items():
+                 setattr(self, key, value)

@@ -1,0 +1,31 @@
+summary: Rebuild both ScanCode indexes and scan using the rebuilt indexes
+kill-timeout: 15m
+
+execute: |
+  workdir=$(mktemp -d "/var/snap/$SNAP/common/reindex.XXXXXX")
+  trap 'rm -rf "$workdir"' EXIT
+  export SCANCODE_CACHE="$workdir/cache"
+  export SCANCODE_LICENSE_INDEX_CACHE="$workdir/licenses"
+  export SCANCODE_PACKAGE_INDEX_CACHE="$workdir/packages"
+  mkdir "$workdir/input" "$SCANCODE_CACHE"
+  cp "$SPREAD_PATH/tests/scan/fixtures/"{LICENSE,package.json} "$workdir/input/"
+
+  snap run "$SNAP.reindex-package-patterns"
+  test -s "$SCANCODE_PACKAGE_INDEX_CACHE/package_patterns_index/index_cache"
+  snap run "$SNAP.reindex-licenses" --only-builtin
+  test -s "$SCANCODE_LICENSE_INDEX_CACHE/license_index/index_cache"
+
+  snap run "$SNAP.scancode" --license --package --processes 2 --strip-root \
+    --json "$workdir/scan.json" "$workdir/input"
+  python3 - "$workdir/scan.json" <<'PY'
+  import json
+  from pathlib import Path
+  import sys
+
+  report = json.loads(Path(sys.argv[1]).read_text())
+  assert not report["headers"][0]["errors"], report["headers"][0]
+  license_file = next(file for file in report["files"] if file["path"] == "LICENSE")
+  assert license_file["detected_license_expression_spdx"] == "MIT", license_file
+  assert any(pkg["purl"] == "pkg:npm/angular-compare-validator@0.1.1"
+             for pkg in report["packages"]), report["packages"]
+  PY

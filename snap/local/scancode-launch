@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+
+tool=$1
+shift
+
+export PATH="$SNAP/usr/bin:$PATH"
+export LD_LIBRARY_PATH="$SNAP/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+# Snapd copies user data on refresh, so key generated indexes by revision.
+# Use the bundled license index until the user rebuilds one.
+cache_dir="$SNAP_USER_DATA/cache/$SNAP_REVISION"
+export SCANCODE_PACKAGE_INDEX_CACHE="${SCANCODE_PACKAGE_INDEX_CACHE:-$cache_dir/packages}"
+license_cache="$cache_dir/licenses"
+if [ "$tool" = scancode-reindex-licenses ]; then
+    export SCANCODE_LICENSE_INDEX_CACHE="${SCANCODE_LICENSE_INDEX_CACHE:-$license_cache}"
+    mkdir -p "$SCANCODE_LICENSE_INDEX_CACHE/license_index"
+elif [ -s "$license_cache/license_index/index_cache" ]; then
+    export SCANCODE_LICENSE_INDEX_CACHE="${SCANCODE_LICENSE_INDEX_CACHE:-$license_cache}"
+fi
+
+model_path="$SNAP_USER_DATA/gibberish/gib_model.pki"
+if [ "$tool" = scancode-train-gibberish-model ]; then
+    export SCANCODE_GIBBERISH_MODEL="${SCANCODE_GIBBERISH_MODEL:-$model_path}"
+    mkdir -p "$(dirname -- "$SCANCODE_GIBBERISH_MODEL")"
+elif [ -s "$model_path" ]; then
+    export SCANCODE_GIBBERISH_MODEL="${SCANCODE_GIBBERISH_MODEL:-$model_path}"
+fi
+
+exec "$SNAP/bin/python3" "$SNAP/bin/$tool" "$@"

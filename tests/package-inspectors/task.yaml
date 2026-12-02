@@ -1,0 +1,44 @@
+summary: Detect packages from an RPM database, Windows registry, MSI, and Go and Rust binaries
+
+execute: |
+  workdir=$(mktemp -d "/var/snap/$SNAP/common/package-inspectors.XXXXXX")
+  trap 'rm -rf "$workdir"' EXIT
+  input="$workdir/input"
+  mkdir -p "$input/var/lib/rpm" "$input/Hives"
+  gzip -dc fixtures/rpmdb.sqlite.gz > "$input/var/lib/rpm/rpmdb.sqlite"
+  gzip -dc fixtures/rust-example.gz > "$input/rust-example"
+  cp fixtures/Software_Delta "$input/Hives/"
+  cp fixtures/spread.msi "$input/"
+  goresym=$(find "/snap/$SNAP/current/" -path '*/go_inspector/bin/GoReSym_lin' -print -quit)
+  test -n "$goresym"
+  cp "$goresym" "$input/go-example"
+
+  snap run "$SNAP.scancode" --package --system-package --package-in-compiled \
+    --strip-root --processes 2 --json "$workdir/packages.json" "$input"
+  snap run "$SNAP.scancode" --go-symbol --processes 2 \
+    --json "$workdir/go.json" "$input/go-example"
+
+  python3 - "$workdir" <<'PY'
+  import json
+  from pathlib import Path
+  import sys
+
+  workdir = Path(sys.argv[1])
+  report = json.loads((workdir / "packages.json").read_text())
+  assert not report["headers"][0]["errors"], report["headers"][0]["errors"]
+  packages = {(package["type"], package["name"]) for package in report["packages"]}
+  expected = {
+      ("rpm", "coreutils"),
+      ("windows-program", "Test"),
+      ("msi", "Spread fixture version 1.0"),
+      ("golang", "GoReSym"),
+      ("cargo", "cargo_dependencies"),
+  }
+  assert expected <= packages, expected - packages
+  assert any(dep["purl"] == "pkg:cargo/aho-corasick@0.5.3" for dep in report["dependencies"])
+
+  go_report = json.loads((workdir / "go.json").read_text())
+  go_file, = go_report["files"]
+  assert not go_file["scan_errors"], go_file["scan_errors"]
+  assert go_file["go_symbols"]["build_info"]["Path"] == "github.com/mandiant/GoReSym"
+  PY

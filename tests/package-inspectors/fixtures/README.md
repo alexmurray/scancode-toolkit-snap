@@ -1,0 +1,4 @@
+- [rust-example.gz](https://github.com/aboutcode-org/rust-inspector/blob/90cc9d4bf6cf7a08e73dc9e7b7e8396cf4921e4d/tests/data/binary-with-deps/cargo_dependencies) is the Rust Inspector test binary, gzip-compressed.
+- [rpmdb.sqlite.gz](https://github.com/aboutcode-org/scancode-toolkit/blob/v33.0.0/tests/packagedcode/data/rpm/rpmdb.sqlite) is the ScanCode v33.0.0 test RPM database, gzip-compressed.
+- [Software_Delta](https://github.com/aboutcode-org/scancode-toolkit/blob/v33.0.0/tests/packagedcode/data/win_reg/get_installed_packages_docker/layer/Hives/Software_Delta) is the ScanCode v33.0.0 test Windows registry hive.
+- `spread.msi` is an empty MSI database generated with `msibuild spread.msi -s 'Spread fixture version 1.0' Spread`.
